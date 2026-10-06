@@ -16,9 +16,14 @@ nonisolated enum SophonCodec {
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         var hasher = Insecure.MD5()
-        while let block = try handle.read(upToCount: 4 << 20), !block.isEmpty {
+        // Each block is autoreleased; without a pool per block a whole game
+        // folder's worth stayed in memory until `sevo hoyo verify` was
+        // killed for it (48 GB of 167 GB, 2026-10-06).
+        while try autoreleasepool(invoking: {
+            guard let block = try handle.read(upToCount: 4 << 20), !block.isEmpty else { return false }
             hasher.update(data: block)
-        }
+            return true
+        }) {}
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
